@@ -60,6 +60,21 @@ container build took 39 s.
 | List snapshots from this template | `./list-images.sh` |
 | Delete all but the newest snapshot | `./cleanup-images.sh` |
 
+## Long builds on a droplet
+
+A droplet powers itself off after 5 minutes idle, and to logind a build left
+running after you log out is idle. Run it under `inhibit-idle`, which holds
+an idle inhibitor lock for as long as the command runs:
+
+```sh
+nohup inhibit-idle bitbake core-image-minimal >build.log 2>&1 &
+```
+
+The droplet stays up until the build finishes, then powers off 5 minutes
+later as usual. Going the other way, dead SSH connections are reaped within
+a minute and shells idle at a prompt log out after 15, so a forgotten session
+does not keep the droplet billing.
+
 ## Using the container image
 
 The container has no NFS mount — bind-mount the shared cache from the host

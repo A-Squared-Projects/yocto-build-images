@@ -33,5 +33,24 @@ cat >>/etc/fstab <<-FSTAB
 # hung or orphaned build should not silently keep costing money.
 sed -e '/IdleAction=/cIdleAction=poweroff' -e '/IdleActionSec=/cIdleActionSec=5m' -i /etc/systemd/logind.conf
 
+# "Idle" is logind's view: no one logged in and active. A build left running
+# after logout counts as idle and gets powered off with it. inhibit-idle runs
+# a command under an idle inhibitor lock, so the droplet stays up exactly as
+# long as the build does:  nohup inhibit-idle bitbake <target> &
+cat >/usr/local/bin/inhibit-idle <<'SCRIPT'
+#!/bin/sh
+# inhibit-idle <command> [args...]: run <command>, holding off logind's
+# idle poweroff until it exits.
+[ $# -gt 0 ] || { echo "usage: inhibit-idle <command> [args...]" >&2; exit 2; }
+exec systemd-inhibit --what=idle --who="${USER:-$(id -un)}" --why="$*" "$@"
+SCRIPT
+chmod 0755 /usr/local/bin/inhibit-idle
+
+# The other side of the same coin: a session whose client has gone, or a
+# shell left at a prompt, keeps the droplet "active" and billing. Reap dead
+# connections within a minute, and log out shells idle for 15 minutes.
+echo 'ClientAliveInterval 15' >/etc/ssh/sshd_config.d/50-client-alive.conf
+echo 'TMOUT=900; export TMOUT' >/etc/profile.d/auto-logout.sh
+
 # We upgrade on a whole-image basis - these just cost cycles on every boot.
 systemctl disable apt-daily.timer apt-daily-upgrade.timer
